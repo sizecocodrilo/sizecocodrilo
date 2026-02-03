@@ -1,0 +1,214 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id            String    @id @default(cuid())
+  name          String
+  email         String    @unique
+  password      String
+  company       String?
+  phone         String?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  contacts      Contact[]
+  campaigns     Campaign[]
+  properties    Property[]
+  leads         Lead[]
+  emailTemplates EmailTemplate[]
+}
+
+model Contact {
+  id            String    @id @default(cuid())
+  firstName     String
+  lastName      String
+  email         String
+  phone         String?
+  agency        String?
+  agencyAddress String?
+  city          String?
+  zipCode       String?
+  position      String?   // Agent, Directeur, etc.
+  notes         String?
+  tags          String?   // JSON array stored as string
+  source        String?   // manual, import, scraping
+  score         Int       @default(0)
+  status        String    @default("new") // new, contacted, interested, negotiating, client, lost
+  lastContactedAt DateTime?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  userId        String
+  user          User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  campaignContacts CampaignContact[]
+  leads            Lead[]
+  emailLogs        EmailLog[]
+
+  @@index([userId])
+  @@index([status])
+  @@index([email])
+}
+
+model Campaign {
+  id            String    @id @default(cuid())
+  name          String
+  description   String?
+  type          String    @default("email") // email, sms, multi-channel
+  status        String    @default("draft") // draft, active, paused, completed
+
+  // Email settings
+  subject       String?
+  body          String?   // HTML content
+  templateId    String?
+
+  // Sequence settings (for multi-step campaigns)
+  steps         String?   // JSON array of steps
+  delayDays     Int       @default(3) // delay between follow-ups
+  maxFollowUps  Int       @default(3)
+
+  // Stats
+  totalSent     Int       @default(0)
+  totalOpened   Int       @default(0)
+  totalClicked  Int       @default(0)
+  totalReplied  Int       @default(0)
+
+  scheduledAt   DateTime?
+  startedAt     DateTime?
+  completedAt   DateTime?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  userId        String
+  user          User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  campaignContacts CampaignContact[]
+  emailLogs        EmailLog[]
+
+  @@index([userId])
+  @@index([status])
+}
+
+model CampaignContact {
+  id            String    @id @default(cuid())
+  status        String    @default("pending") // pending, sent, opened, clicked, replied, bounced, unsubscribed
+  currentStep   Int       @default(0)
+  lastSentAt    DateTime?
+  openedAt      DateTime?
+  clickedAt     DateTime?
+  repliedAt     DateTime?
+
+  campaignId    String
+  campaign      Campaign  @relation(fields: [campaignId], references: [id], onDelete: Cascade)
+
+  contactId     String
+  contact       Contact   @relation(fields: [contactId], references: [id], onDelete: Cascade)
+
+  @@unique([campaignId, contactId])
+  @@index([campaignId])
+  @@index([contactId])
+}
+
+model EmailLog {
+  id            String    @id @default(cuid())
+  subject       String
+  body          String
+  status        String    @default("sent") // sent, delivered, opened, clicked, bounced, failed
+  sentAt        DateTime  @default(now())
+  openedAt      DateTime?
+  clickedAt     DateTime?
+
+  contactId     String
+  contact       Contact   @relation(fields: [contactId], references: [id], onDelete: Cascade)
+
+  campaignId    String?
+  campaign      Campaign? @relation(fields: [campaignId], references: [id], onDelete: SetNull)
+
+  @@index([contactId])
+  @@index([campaignId])
+}
+
+model EmailTemplate {
+  id            String    @id @default(cuid())
+  name          String
+  subject       String
+  body          String    // HTML with {{variables}}
+  category      String?   // prospection, follow-up, presentation, etc.
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  userId        String
+  user          User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+}
+
+model Property {
+  id            String    @id @default(cuid())
+  title         String
+  description   String?
+  type          String    // apartment, house, land, commercial
+  status        String    @default("available") // available, under_offer, sold, rented
+  price         Float?
+  surface       Float?    // in m²
+  rooms         Int?
+  bedrooms      Int?
+  address       String?
+  city          String?
+  zipCode       String?
+  latitude      Float?
+  longitude     Float?
+  images        String?   // JSON array of image URLs
+  features      String?   // JSON array of features
+  source        String?   // manual, import, scraping
+  sourceUrl     String?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  userId        String
+  user          User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  leads         Lead[]
+
+  @@index([userId])
+  @@index([city])
+  @@index([type])
+  @@index([status])
+}
+
+model Lead {
+  id            String    @id @default(cuid())
+  title         String
+  description   String?
+  value         Float?    // estimated deal value
+  score         Int       @default(0) // 0-100
+  stage         String    @default("new") // new, qualified, proposal, negotiation, won, lost
+  priority      String    @default("medium") // low, medium, high, urgent
+  source        String?   // campaign, referral, website, manual
+  nextAction    String?
+  nextActionAt  DateTime?
+  wonAt         DateTime?
+  lostAt        DateTime?
+  lostReason    String?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  userId        String
+  user          User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  contactId     String?
+  contact       Contact?  @relation(fields: [contactId], references: [id], onDelete: SetNull)
+
+  propertyId    String?
+  property      Property? @relation(fields: [propertyId], references: [id], onDelete: SetNull)
+
+  @@index([userId])
+  @@index([stage])
+  @@index([contactId])
+}
